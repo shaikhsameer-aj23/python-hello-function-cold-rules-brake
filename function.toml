@@ -3,3 +3,4 @@ name = "hello-function"
 language = "python@3.11"
 handler = "main.handler"
 
+timeout = 45000
